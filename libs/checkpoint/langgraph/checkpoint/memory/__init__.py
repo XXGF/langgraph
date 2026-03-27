@@ -1,3 +1,24 @@
+"""LangGraph 内存检查点保存器模块。
+
+本模块提供了基于内存的检查点保存器实现 `InMemorySaver`。
+数据存储在 Python 字典中，进程结束后丢失。
+
+⚠️ 仅用于开发和测试。生产环境请使用 `PostgresSaver`。
+
+还提供了 `PersistentDict`，一个可持久化到磁盘的字典实现，
+可与 `InMemorySaver` 配合使用实现简单的文件持久化。
+
+Example:
+    ```python
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    checkpointer = InMemorySaver()
+    app = graph.compile(checkpointer=checkpointer)
+    config = {"configurable": {"thread_id": "test-thread"}}
+    app.invoke(input_data, config)
+    ```
+"""
+
 from __future__ import annotations
 
 import logging

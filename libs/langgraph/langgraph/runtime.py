@@ -1,3 +1,20 @@
+"""LangGraph 运行时上下文模块。
+
+本模块定义了 `Runtime` 类，它是图节点和中间件中自动注入的运行时上下文对象。
+
+核心组件:
+    - `Runtime`: 运行时上下文对象，提供对 context、store、stream_writer、
+      previous 和 execution_info 的访问。
+    - `ExecutionInfo`: 只读的执行信息/元数据，包含尝试次数和首次尝试时间。
+    - `get_runtime()`: 从当前执行上下文中获取 Runtime 对象。
+
+使用方式:
+    在节点函数中添加 ``runtime: Runtime[ContextT]`` 参数，
+    框架会自动注入当前运行的 Runtime 对象。
+
+.. versionadded:: 0.6.0
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -169,6 +186,7 @@ DEFAULT_RUNTIME = Runtime(
     previous=None,
     execution_info=ExecutionInfo(),
 )
+"""[内部] 默认的 Runtime 实例，所有字段为默认值。用于未配置 Runtime 时的回退。"""
 
 
 def get_runtime(context_schema: type[ContextT] | None = None) -> Runtime[ContextT]:

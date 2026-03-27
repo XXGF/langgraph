@@ -1,3 +1,37 @@
+"""LangGraph Checkpoint 基础接口模块。
+
+本模块定义了 LangGraph 持久化层的核心抽象接口和数据类型。
+
+核心组件:
+    - `BaseCheckpointSaver`: 检查点保存器的抽象基类，所有自定义实现都应继承此类。
+    - `Checkpoint`: 图在某一时刻的状态快照数据结构。
+    - `CheckpointTuple`: 检查点及其关联数据（配置、元数据、父配置、待写入）的元组。
+    - `CheckpointMetadata`: 检查点的元数据（来源、步骤号、父 ID、运行 ID）。
+
+序列化:
+    - `SerializerProtocol`: 序列化器协议接口。
+    - `JsonPlusSerializer`: 默认的 JSON 兼容序列化器。
+    - `EncryptedSerializer`: 加密序列化器包装。
+
+内置实现:
+    - `InMemorySaver`（在 `langgraph.checkpoint.memory` 中）: 基于内存的实现，仅用于开发/测试。
+    - `PostgresSaver`（在 `langgraph-checkpoint-postgres` 包中）: 生产推荐。
+    - `SQLiteSaver`（在 `langgraph-checkpoint-sqlite` 包中）: 轻量级实现。
+
+使用方式:
+    ```python
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    checkpointer = InMemorySaver()
+    graph = StateGraph(State)
+    # ... 添加节点和边 ...
+    app = graph.compile(checkpointer=checkpointer)
+
+    config = {"configurable": {"thread_id": "my-thread"}}
+    app.invoke(input_data, config)
+    ```
+"""
+
 from __future__ import annotations
 
 import copy

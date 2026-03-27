@@ -1,3 +1,18 @@
+"""LangGraph Pregel 协议接口模块。
+
+本模块定义了 Pregel 执行引擎的抽象协议接口，包括：
+
+核心接口:
+    - `PregelProtocol`: Pregel 图的公开接口协议，定义了 `invoke`、`stream`、
+      `get_state`、`update_state` 等所有公开方法的签名。
+    - `StreamProtocol`: 流式输出协议，封装了流式输出的回调函数和模式集合。
+
+设计意图:
+    `PregelProtocol` 作为抽象接口，使得子图、SDK 和测试可以依赖接口
+    而非具体实现。它继承自 LangChain 的 `Runnable` 基类，
+    因此可以与 LangChain 生态系统无缝集成。
+"""
+
 from __future__ import annotations
 
 from abc import abstractmethod
@@ -23,6 +38,30 @@ __all__ = ("PregelProtocol", "StreamProtocol")
 
 
 class PregelProtocol(Runnable[InputT, Any], Generic[StateT, ContextT, InputT, OutputT]):
+    """编译后的 Pregel 图的抽象协议接口。
+
+    定义了所有可执行图必须实现的方法，包括：
+
+    执行方法:
+        - `invoke()` / `ainvoke()`: 同步/异步执行图，返回最终结果。
+        - `stream()` / `astream()`: 同步/异步流式执行，逐步产出结果。
+
+    状态管理方法:
+        - `get_state()` / `aget_state()`: 获取当前状态快照。
+        - `update_state()` / `aupdate_state()`: 手动更新状态。
+        - `get_state_history()` / `aget_state_history()`: 获取状态历史。
+        - `bulk_update_state()` / `abulk_update_state()`: 批量更新状态。
+
+    图可视化:
+        - `get_graph()` / `aget_graph()`: 获取可绘制的图结构。
+
+    配置:
+        - `with_config()`: 创建带有新配置的图副本。
+
+    Note:
+        所有方法都支持 v1 和 v2 两个版本的输出格式。
+        v2 版本返回类型化的 `StreamPart` / `GraphOutput` 对象。
+    """
     @abstractmethod
     def with_config(
         self, config: RunnableConfig | None = None, **kwargs: Any
@@ -270,9 +309,25 @@ class PregelProtocol(Runnable[InputT, Any], Generic[StateT, ContextT, InputT, Ou
 
 
 StreamChunk = tuple[tuple[str, ...], str, Any]
+"""流式输出块的内部表示。
+
+元组结构: ``(namespace, mode, data)``
+- namespace: 命名空间元组，用于标识子图层次。
+- mode: 流模式字符串（如 ``"values"``、``"updates"`` 等）。
+- data: 实际的流数据。
+"""
 
 
 class StreamProtocol:
+    """流式输出协议。
+
+    封装了流式输出的回调函数和当前启用的流模式集合。
+    Pregel 执行引擎通过调用 `__call__(chunk)` 将流数据推送给客户端。
+
+    Attributes:
+        modes: 当前启用的流模式集合（如 ``{"values", "updates"}``）。
+        __call__: 流数据推送回调函数，接受 `StreamChunk` 参数。
+    """
     __slots__ = ("modes", "__call__")
 
     modes: set[StreamMode]

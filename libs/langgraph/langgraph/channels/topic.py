@@ -1,3 +1,16 @@
+"""Topic Channel 实现模块。
+
+提供了发布/订阅（PubSub）模式的 Channel 实现。
+Topic Channel 收集所有写入的值，返回一个序列。
+
+与 `LastValue` 和 `BinaryOperatorAggregate` 不同，Topic 不会聚合值，
+而是将所有写入的值收集到一个列表中。
+
+两种模式:
+    - `accumulate=False`（默认）: 每步清空，仅保留当前步的写入。
+    - `accumulate=True`: 跨步累积，保留所有历史写入。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
@@ -24,11 +37,18 @@ class Topic(
     Generic[Value],
     BaseChannel[Sequence[Value], Value | list[Value], list[Value]],
 ):
-    """A configurable PubSub Topic.
+    """发布/订阅模式的 Channel。
+
+    收集所有写入的值，通过 `get()` 返回值序列。
+    支持单个值和列表值的写入（列表会被自动展平）。
 
     Args:
-        typ: The type of the value stored in the channel.
-        accumulate: Whether to accumulate values across steps. If `False`, the channel will be emptied after each step.
+        typ: 值的类型。
+        accumulate: 是否跨步累积值。默认为 False，每步清空。
+
+    Attributes:
+        values: 当前存储的值列表。
+        accumulate: 是否跨步累积。
     """
 
     __slots__ = ("values", "accumulate")

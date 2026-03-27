@@ -1,3 +1,24 @@
+"""BinaryOperatorAggregate Channel 实现模块。
+
+提供了使用二元操作符（reducer）聚合值的 Channel 实现。
+这是 State 中带有 `Annotated[type, reducer]` 注解的字段的默认 Channel 类型。
+
+工作原理:
+    每次接收到新值时，使用 ``operator(current_value, new_value)`` 计算新的当前值。
+    例如，使用 ``operator.add`` 作为 reducer 时，列表会被拼接，整数会被累加。
+
+    特殊支持: `Overwrite` 类型可以绕过 reducer 直接覆盖值。
+
+Example:
+    ```python
+    import operator
+    from typing import Annotated
+
+    class State(TypedDict):
+        items: Annotated[list[str], operator.add]  # 映射为 BinaryOperatorAggregate
+    ```
+"""
+
 import collections.abc
 from collections.abc import Callable, Sequence
 from typing import Any, Generic
@@ -30,7 +51,7 @@ def _strip_extras(t):  # type: ignore[no-untyped-def]
 
 
 def _get_overwrite(value: Any) -> tuple[bool, Any]:
-    """Inspects the given value and returns (is_overwrite, overwrite_value)."""
+    """[内部] 检查值是否为 Overwrite 类型，返回 ``(是否为 Overwrite, 实际值)``。"""
     if isinstance(value, Overwrite):
         return True, value.value
     if isinstance(value, dict) and set(value.keys()) == {OVERWRITE}:
@@ -39,13 +60,23 @@ def _get_overwrite(value: Any) -> tuple[bool, Any]:
 
 
 class BinaryOperatorAggregate(Generic[Value], BaseChannel[Value, Value, Value]):
-    """Stores the result of applying a binary operator to the current value and each new value.
+    """使用二元操作符（reducer）聚合值的 Channel。
 
-    ```python
-    import operator
+    每次接收到新值时，将当前值和新值传入 reducer 函数，
+    用其返回值更新当前值。
 
-    total = Channels.BinaryOperatorAggregate(int, operator.add)
-    ```
+    支持 `Overwrite` 类型绕过 reducer 直接覆盖值，
+    但每个超步最多只能接收一个 `Overwrite`。
+
+    Attributes:
+        value: 当前存储的值。
+        operator: 二元聚合函数，签名为 ``(Value, Value) -> Value``。
+
+    Example:
+        ```python
+        import operator
+        total = BinaryOperatorAggregate(int, operator.add)
+        ```
     """
 
     __slots__ = ("value", "operator")

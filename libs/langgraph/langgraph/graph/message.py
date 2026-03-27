@@ -1,3 +1,21 @@
+"""LangGraph 消息图模块。
+
+本模块提供了与消息列表状态管理相关的核心组件：
+
+核心组件:
+    - `add_messages`: 消息列表的归约函数（reducer），支持按 ID 合并、替换和删除消息。
+    - `MessagesState`: 预定义的消息状态 schema，包含一个使用 `add_messages` 作为 reducer 的 `messages` 字段。
+    - `MessageGraph`: 已弃用，请使用带 `messages` 键的 `StateGraph` 替代。
+    - `push_message`: 手动将消息写入流式输出和状态。
+    - `REMOVE_ALL_MESSAGES`: 特殊 ID 常量，用于清空所有消息。
+
+`add_messages` 的合并规则:
+    1. 新消息 ID 不存在 → 追加到列表末尾。
+    2. 新消息 ID 已存在 → 替换对应消息。
+    3. `RemoveMessage` → 删除指定 ID 的消息。
+    4. `RemoveMessage(id=REMOVE_ALL_MESSAGES)` → 清空所有消息。
+"""
+
 from __future__ import annotations
 
 import uuid
@@ -39,6 +57,14 @@ REMOVE_ALL_MESSAGES = "__remove_all__"
 
 
 def _add_messages_wrapper(func: Callable) -> Callable[[Messages, Messages], Messages]:
+    """[内部] 包装 add_messages 函数，使其支持两种调用方式。
+
+    支持的调用方式：
+    1. 直接调用: ``add_messages(left, right)`` → 返回合并结果。
+    2. 工厂调用: ``add_messages(format="langchain-openai")`` → 返回配置后的 reducer。
+
+    第二种方式允许在 `Annotated[list, add_messages(format=...)]` 中使用。
+    """
     def _add_messages(
         left: Messages | None = None, right: Messages | None = None, **kwargs: Any
     ) -> Messages | Callable[[Messages, Messages], Messages]:
@@ -305,10 +331,37 @@ class MessageGraph(StateGraph):
 
 
 class MessagesState(TypedDict):
+    """预定义的消息状态 schema。
+
+    等价于手动定义 ``Annotated[list[AnyMessage], add_messages]``。
+    这是构建聊天机器人和 Agent 最常用的状态 schema。
+
+    Attributes:
+        messages: 消息列表，使用 `add_messages` 作为归约函数。
+
+    Example:
+        ```python
+        from langgraph.graph import StateGraph, MessagesState, START, END
+
+        def chatbot(state: MessagesState) -> dict:
+            return {"messages": [("assistant", "Hello!")]}
+
+        graph = StateGraph(MessagesState)
+        graph.add_node("chatbot", chatbot)
+        graph.add_edge(START, "chatbot")
+        graph.add_edge("chatbot", END)
+        app = graph.compile()
+        ```
+    """
     messages: Annotated[list[AnyMessage], add_messages]
 
 
 def _format_messages(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
+    """[内部] 将消息转换为 OpenAI 格式。
+
+    通过 langchain-core 的 `convert_to_openai_messages` 实现。
+    需要 langchain-core >= 0.3.11。
+    """
     try:
         from langchain_core.messages import convert_to_openai_messages
     except ImportError:
@@ -329,9 +382,23 @@ def push_message(
     *,
     state_key: str | None = "messages",
 ) -> AnyMessage:
-    """Write a message manually to the `messages` / `messages-tuple` stream mode.
+    """手动将消息写入流式输出和状态。
 
-    Will automatically write to the channel specified in the `state_key` unless `state_key` is `None`.
+    将消息同时写入 ``stream_mode="messages"`` 的流式输出
+    和指定的状态键（默认为 ``"messages"``）。
+
+    这对于需要在节点内部手动推送消息（而非通过 LLM 回调自动捕获）
+    的场景非常有用。
+
+    Args:
+        message: 要写入的消息，必须包含有效的 ID。
+        state_key: 要写入的状态键名。设为 None 则仅写入流而不更新状态。
+
+    Returns:
+        转换后的消息对象。
+
+    Raises:
+        ValueError: 当消息没有 ID 时抛出。
     """
 
     from langchain_core.callbacks.base import (

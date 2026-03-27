@@ -1,3 +1,20 @@
+"""LangGraph Channel 基类模块。
+
+本模块定义了 `BaseChannel` 抽象基类，它是 LangGraph 状态管理的核心抽象。
+
+Channel 是节点间通信的媒介。当用户定义 `State(TypedDict)` 时，每个字段
+会被映射为一个 Channel：
+- 普通字段 → `LastValue`（保留最后值）
+- `Annotated[type, reducer]` 字段 → `BinaryOperatorAggregate`（使用 reducer 聚合）
+
+Channel 的生命周期:
+    1. 初始化: 通过 `__init__()` 或 `from_checkpoint()` 创建。
+    2. 更新: 通过 `update(values)` 接收节点的写入。
+    3. 读取: 通过 `get()` 获取当前值，传递给下一个节点。
+    4. 持久化: 通过 `checkpoint()` 序列化状态。
+    5. 恢复: 通过 `from_checkpoint()` 反序列化状态。
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -17,7 +34,26 @@ __all__ = ("BaseChannel",)
 
 
 class BaseChannel(Generic[Value, Update, Checkpoint], ABC):
-    """Base class for all channels."""
+    """Channel 抽象基类。
+
+    所有 Channel 实现都必须继承此类并实现抽象方法。
+
+    泛型参数:
+        Value: Channel 存储的值类型（通过 `get()` 返回）。
+        Update: Channel 接收的更新类型（通过 `update()` 接收）。
+        Checkpoint: Channel 的序列化表示类型（通过 `checkpoint()` 返回）。
+
+    Attributes:
+        key: Channel 的唯一标识符，对应 State 中的字段名。
+        typ: Channel 存储的值的 Python 类型。
+
+    子类实现:
+        - `LastValue`: 保留最后写入的值，每步最多接收一个值。
+        - `BinaryOperatorAggregate`: 使用 reducer 函数聚合值。
+        - `Topic`: 追加模式，收集所有写入的值。
+        - `EphemeralValue`: 临时值，每步重置。
+        - `NamedBarrierValue`: 命名屏障，等待所有指定节点完成。
+    """
 
     __slots__ = ("key", "typ")
 

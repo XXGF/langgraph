@@ -1,3 +1,26 @@
+"""LangGraph 状态图构建器模块。
+
+本模块包含 `StateGraph` 和 `CompiledStateGraph` 类，是 LangGraph 图式 API 的核心。
+
+核心组件:
+    - `StateGraph`: 状态图构建器（Builder 模式）。用于定义节点、边和条件路由。
+      不能直接执行，必须先调用 `.compile()` 获得可执行的 `CompiledStateGraph`。
+    - `CompiledStateGraph`: 编译后的状态图，是 `Pregel` 的子类。
+      提供 `invoke()`、`stream()`、`get_state()` 等执行方法。
+
+构建流程:
+    1. 定义 State Schema（TypedDict + Annotated[type, reducer]）
+    2. 创建 StateGraph(state_schema=...)
+    3. add_node() 注册节点
+    4. add_edge() / add_conditional_edges() 定义边
+    5. compile() 编译为可执行图
+
+State Schema 到 Channel 的映射:
+    - 普通字段 → `LastValue` Channel（保留最后值，每步最多一个写入）
+    - `Annotated[type, reducer]` 字段 → `BinaryOperatorAggregate` Channel（使用 reducer 聚合）
+    - `ManagedValue` 字段 → 托管值（如 `IsLastStep`、`RemainingSteps`）
+"""
+
 from __future__ import annotations
 
 import inspect

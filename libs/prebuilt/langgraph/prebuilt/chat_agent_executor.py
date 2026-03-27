@@ -1,3 +1,41 @@
+"""LangGraph 预构建 ReAct Agent 模块。
+
+本模块提供了 `create_react_agent()` 函数，用于快速创建 ReAct（Reasoning + Acting）
+模式的 Agent。ReAct Agent 在每一步使用 LLM 决定是调用工具还是直接回答。
+
+核心组件:
+    - `create_react_agent()`: 创建 ReAct Agent 的工厂函数。
+      支持静态/动态模型选择、自定义提示、结构化输出、前/后模型钩子等。
+
+已弃用组件:
+    - `AgentState`: 已迁移到 `langchain.agents`。
+    - `AgentStatePydantic`: 已弃用。
+
+架构模式:
+    ```
+    START → [pre_model_hook] → Agent(LLM) → tools_condition?
+                                    ↓ 是            ↓ 否
+                              ToolNode → Agent    [post_model_hook] → END
+    ```
+
+Note:
+    `create_react_agent` 已被标记为弃用，推荐使用 `langchain.agents.create_agent`。
+    但在 LangGraph 生态中仍然广泛使用。
+
+Example:
+    ```python
+    from langchain_openai import ChatOpenAI
+    from langgraph.prebuilt import create_react_agent
+
+    def search(query: str) -> str:
+        \"\"\"搜索互联网\"\"\"
+        return f"搜索结果: {query}"
+
+    agent = create_react_agent(ChatOpenAI(model="gpt-4o"), [search])
+    result = agent.invoke({"messages": [("user", "今天天气怎么样?")]})
+    ```
+"""
+
 import inspect
 import warnings
 from collections.abc import Awaitable, Callable, Sequence

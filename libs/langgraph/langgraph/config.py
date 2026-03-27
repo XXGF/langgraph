@@ -1,3 +1,19 @@
+"""LangGraph 运行时配置工具函数模块。
+
+本模块提供了从图节点内部访问运行时信息的工具函数。
+这些函数利用 Python 的 `contextvars` 机制，从当前执行上下文中
+提取配置、存储和流写入器等运行时对象。
+
+核心函数:
+    - `get_config()`: 获取当前运行配置 (`RunnableConfig`)。
+    - `get_store()`: 获取键值存储 (`BaseStore`)。
+    - `get_stream_writer()`: 获取自定义流写入器 (`StreamWriter`)。
+
+Note:
+    Python < 3.11 的异步环境中无法使用这些函数，
+    因为 `contextvars` 的异步传播需要 Python >= 3.11。
+"""
+
 import asyncio
 import sys
 from typing import Any
@@ -11,10 +27,35 @@ from langgraph.types import StreamWriter
 
 
 def _no_op_stream_writer(c: Any) -> None:
+    """[内部] 空操作流写入器，当未使用 ``stream_mode="custom"`` 时作为默认值。"""
     pass
 
 
 def get_config() -> RunnableConfig:
+    """从图节点或任务内部获取当前运行配置。
+
+    返回当前执行上下文中的 `RunnableConfig` 对象，包含
+    `thread_id`、`recursion_limit`、`configurable` 等运行时配置。
+
+    可以在任何 `StateGraph` 节点或 `@task` 函数内部调用。
+
+    Returns:
+        当前运行的 `RunnableConfig` 配置对象。
+
+    Raises:
+        RuntimeError: 在可运行上下文外部调用时抛出。
+        RuntimeError: 在 Python < 3.11 的异步环境中调用时抛出。
+
+    Example:
+        ```python
+        from langgraph.config import get_config
+
+        def my_node(state: State) -> dict:
+            config = get_config()
+            thread_id = config["configurable"]["thread_id"]
+            return {"result": f"Running on thread {thread_id}"}
+        ```
+    """
     if sys.version_info < (3, 11):
         try:
             if asyncio.current_task():

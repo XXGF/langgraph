@@ -1,3 +1,12 @@
+"""LastValue Channel 实现模块。
+
+提供了两种 Channel 实现：
+- `LastValue`: 保留最后写入的值，每步最多接收一个值。
+  这是 State 中普通字段（无 reducer 注解）的默认 Channel 类型。
+- `LastValueAfterFinish`: 仅在 `finish()` 后才可读取的 LastValue 变体。
+  用于实现“先写入、后读取”的语义，如图的输出 Channel。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -18,7 +27,19 @@ __all__ = ("LastValue", "LastValueAfterFinish")
 
 
 class LastValue(Generic[Value], BaseChannel[Value, Value, Value]):
-    """Stores the last value received, can receive at most one value per step."""
+    """保留最后写入值的 Channel。
+
+    每个超步最多接收一个值。如果同一步中有多个节点向同一个
+    LastValue Channel 写入，会抛出 `InvalidUpdateError`。
+
+    这是 State 中普通字段（无 `Annotated[type, reducer]` 注解）的默认 Channel 类型。
+
+    Example:
+        ```python
+        class State(TypedDict):
+            name: str  # 映射为 LastValue(str)
+        ```
+    """
 
     __slots__ = ("value",)
 
@@ -81,8 +102,13 @@ class LastValue(Generic[Value], BaseChannel[Value, Value, Value]):
 class LastValueAfterFinish(
     Generic[Value], BaseChannel[Value, Value, tuple[Value, bool]]
 ):
-    """Stores the last value received, but only made available after finish().
-    Once made available, clears the value."""
+    """仅在 finish() 后才可读取的 LastValue 变体。
+
+    值在写入后不会立即可用，而是在 `finish()` 被调用后才变为可读。
+    读取后（通过 `consume()`）值会被清除。
+
+    用于实现图的输出 Channel，确保输出只在所有节点执行完毕后才可用。
+    """
 
     __slots__ = ("value", "finished")
 

@@ -1,3 +1,35 @@
+"""LangGraph 函数式 API 模块。
+
+本模块提供了 LangGraph 的函数式编程接口，作为图式 API（`StateGraph`）的替代方案。
+函数式 API 更适合简单的线性/分支工作流，使用普通 Python 控制流（if/else）
+而非显式定义边和条件路由。
+
+核心组件:
+    - `@entrypoint`: 将普通函数转换为 LangGraph 工作流的装饰器。
+    - `@task`: 定义一个可在 entrypoint 内部调用的任务，返回 Future。
+    - `entrypoint.final`: 分离返回值和保存值的原语。
+
+底层实现:
+    函数式 API 在底层会被编译为单节点的 Pregel 图。
+    `@entrypoint` 装饰的函数成为图的唯一节点，
+    `@task` 装饰的函数通过 `call()` 机制在节点内部并行执行。
+
+Example:
+    ```python
+    from langgraph.func import entrypoint, task
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    @task
+    def add_one(x: int) -> int:
+        return x + 1
+
+    @entrypoint(checkpointer=InMemorySaver())
+    def my_workflow(numbers: list[int]) -> list[int]:
+        futures = [add_one(n) for n in numbers]
+        return [f.result() for f in futures]
+    ```
+"""
+
 from __future__ import annotations
 
 import functools
@@ -45,6 +77,16 @@ __all__ = ("task", "entrypoint")
 
 
 class _TaskFunction(Generic[P, T]):
+    """[内部] 任务函数包装器。
+
+    将用户定义的函数包装为可在 entrypoint 内部调用的任务。
+    调用时返回 `SyncAsyncFuture`，支持通过 `.result()` 获取结果。
+
+    Attributes:
+        func: 原始函数。
+        retry_policy: 重试策略序列。
+        cache_policy: 缓存策略（可选）。
+    """
     def __init__(
         self,
         func: Callable[P, Awaitable[T]] | Callable[P, T],
@@ -79,12 +121,20 @@ class _TaskFunction(Generic[P, T]):
         )
 
     def clear_cache(self, cache: BaseCache) -> None:
-        """Clear the cache for this task."""
+        """清除此任务的缓存。
+
+        Args:
+            cache: 要清除的缓存后端。
+        """
         if self.cache_policy is not None:
             cache.clear(((CACHE_NS_WRITES, identifier(self.func) or "__dynamic__"),))
 
     async def aclear_cache(self, cache: BaseCache) -> None:
-        """Clear the cache for this task."""
+        """异步清除此任务的缓存。
+
+        Args:
+            cache: 要清除的缓存后端。
+        """
         if self.cache_policy is not None:
             await cache.aclear(
                 ((CACHE_NS_WRITES, identifier(self.func) or "__dynamic__"),)

@@ -1,3 +1,31 @@
+"""LangGraph Pregel 执行引擎主模块。
+
+本模块包含 `Pregel` 类——LangGraph 的核心执行引擎。
+Pregel 基于 Google Pregel 论文和 BSP（Bulk Synchronous Parallel）模型，
+实现了图的调度、执行、状态管理和持久化。
+
+核心组件:
+    - `Pregel`: 执行引擎主类，管理节点（actors）和通道（channels）的交互。
+      它是 `CompiledStateGraph` 的基类，也是函数式 API 编译后的目标类型。
+
+执行模型:
+    每个执行步骤（超步/superstep）分为三个阶段：
+    1. **计划（Plan）**: 确定哪些节点需要执行（基于 Channel 版本号变化）。
+    2. **执行（Execute）**: 并行执行所有选中的节点。
+    3. **更新（Update）**: 将节点的输出写入对应的 Channel。
+
+    循环持续直到没有节点需要执行（到达 END）或达到递归限制。
+
+架构角色:
+    Pregel 是整个 LangGraph 框架的"心脏"。上层的 StateGraph 和函数式 API
+    最终都会编译为 Pregel 实例。它协调了 Channel 系统、Checkpoint 持久化、
+    流式输出和中断/恢复等所有核心功能。
+
+Note:
+    大多数用户不需要直接使用 Pregel，而是通过 `StateGraph.compile()` 或
+    `@entrypoint` 装饰器间接使用。
+"""
+
 from __future__ import annotations
 
 import asyncio

@@ -1,3 +1,33 @@
+"""LangGraph 公开类型定义模块。
+
+本模块定义了 LangGraph 框架的所有公开类型，包括：
+
+控制流原语:
+    - `Command`: 控制图执行流程的命令原语（更新状态、恢复中断、导航节点）。
+    - `Send`: 动态发送消息到指定节点的原语，用于 map-reduce 模式。
+    - `interrupt()`: 从节点内部中断图执行的函数，用于人机交互。
+    - `Overwrite`: 绕过 reducer 直接写入 Channel 的包装类型。
+
+配置类型:
+    - `RetryPolicy`: 节点重试策略配置。
+    - `CachePolicy`: 节点缓存策略配置。
+
+状态快照:
+    - `StateSnapshot`: 图在某一步开始时的状态快照。
+    - `PregelTask`: Pregel 执行中的一个任务。
+    - `Interrupt`: 中断信息对象。
+
+流式输出:
+    - `StreamMode`: 流式输出模式类型别名。
+    - `StreamWriter`: 自定义流写入器类型。
+    - `StreamPart` 及其子类型: 流式输出的数据包类型。
+
+其他:
+    - `Durability`: 持久化模式枚举。
+    - `Checkpointer`: 检查点保存器类型别名。
+    - `GraphOutput`: `invoke()` 的类型化返回容器。
+"""
+
 from __future__ import annotations
 
 import sys
@@ -29,10 +59,9 @@ from langgraph._internal._retry import default_retry_on
 from langgraph._internal._typing import MISSING, DeprecatedKwargs
 from langgraph.warnings import LangGraphDeprecatedSinceV10, LangGraphDeprecatedSinceV11
 
-# Local TypeVars for generic stream TypedDicts.
-# We use separate TypeVars here (rather than importing from langgraph.typing)
-# because the typing module TypeVars have defaults that cause mypy issues
-# when used in standalone type aliases.
+# [架构] 本地 TypeVar，用于泛型流式 TypedDict。
+# 使用独立的 TypeVar（而非从 langgraph.typing 导入），
+# 因为 typing 模块的 TypeVar 带有默认值，会导致 mypy 在独立类型别名中报错。
 StateT = TypeVar("StateT")
 OutputT = TypeVar("OutputT")
 
@@ -103,6 +132,17 @@ Checkpointer = None | bool | BaseCheckpointSaver
 
 
 def ensure_valid_checkpointer(checkpointer: Checkpointer) -> Checkpointer:
+    """验证 checkpointer 参数的类型是否合法。
+
+    Args:
+        checkpointer: 待验证的检查点保存器。
+
+    Returns:
+        原样返回合法的 checkpointer。
+
+    Raises:
+        TypeError: 当 checkpointer 类型不合法时抛出。
+    """
     if checkpointer not in (None, True, False) and not isinstance(
         checkpointer, BaseCheckpointSaver
     ):
@@ -506,7 +546,20 @@ class StateUpdate(NamedTuple):
 
 
 class PregelTask(NamedTuple):
-    """A Pregel task."""
+    """Pregel 执行中的一个任务。
+
+    表示图执行过程中某个超步（superstep）中的一个节点执行任务。
+    通过 `StateSnapshot.tasks` 获取。
+
+    Attributes:
+        id: 任务的唯一标识符。
+        name: 执行此任务的节点名称。
+        path: 任务在图中的路径（包含子图层次信息）。
+        error: 任务执行失败时的异常对象，成功时为 None。
+        interrupts: 任务执行期间发生的中断列表。
+        state: 子图的状态快照，非子图任务时为 None。
+        result: 任务的执行结果。
+    """
 
     id: str
     name: str
@@ -551,7 +604,24 @@ class PregelExecutableTask:
 
 
 class StateSnapshot(NamedTuple):
-    """Snapshot of the state of the graph at the beginning of a step."""
+    """图在某一步开始时的状态快照。
+
+    通过 `graph.get_state(config)` 或 `graph.get_state_history(config)` 获取。
+    包含当前状态值、待执行节点、元数据和任务信息等。
+
+    可用于时间旅行调试：通过 `get_state_history()` 获取历史快照，
+    然后使用 `update_state()` 修改状态并从某个历史点重新执行。
+
+    Attributes:
+        values: 当前 Channel 的值（即图的状态）。
+        next: 下一步要执行的节点名称元组。
+        config: 获取此快照时使用的配置。
+        metadata: 与此快照关联的元数据（如步骤号、来源等）。
+        created_at: 快照创建的 ISO 8601 时间戳。
+        parent_config: 父检查点的配置，用于回溯历史。
+        tasks: 此步骤的任务列表，包含执行结果或错误信息。
+        interrupts: 待处理的中断列表。
+    """
 
     values: dict[str, Any] | Any
     """Current values of channels."""
